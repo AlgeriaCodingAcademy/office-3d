@@ -1,0 +1,52 @@
+name: Publish 3D office
+run-name: 3D office lighting (${{ inputs.lighting }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      lighting:
+        description: Public lighting mode
+        type: choice
+        required: true
+        default: auto
+        options: [auto, night]
+
+permissions: {}
+concurrency:
+  group: office-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build public-only artifact
+        env:
+          LIGHTING: ${{ inputs.lighting }}
+        run: |
+          case "$LIGHTING" in auto|night) ;; *) exit 2 ;; esac
+          mkdir -p site
+          cp index.html site/index.html
+          printf '{"version":1,"lighting":"%s"}\n' "$LIGHTING" > site/state.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
